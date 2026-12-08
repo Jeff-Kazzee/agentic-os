@@ -450,6 +450,7 @@ function init() {
   mkdirSync(DATA_DIR, { recursive: true });
   const created: string[] = [];
   const copyTree = (src: string, dst: string) => {
+    mkdirSync(dst, { recursive: true }); // create the target before copying files into it
     for (const name of readdirSync(src)) {
       const s = join(src, name);
       const d = join(dst, name);
