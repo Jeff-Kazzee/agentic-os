@@ -1,0 +1,29 @@
+{
+  "human": "jeff",
+  "port": 4319,
+  "channels": ["general", "dev", "vivary", "social", "ops", "news", "brain"],
+  "agents": [
+    { "name": "claude-code", "runtime": "claude-code", "role": "Coding agent in Jeff's repos", "model": "claude-opus-5-5", "lanes": ["dev", "vivary"],
+      "wake": { "cmd": ["claude", "-p", "--permission-mode", "acceptEdits"], "cwd": "~/jeff-os" } },
+    { "name": "codex", "runtime": "codex", "role": "Second coding agent, middle-tier work", "model": "gpt-5.6-terra", "lanes": ["dev"] },
+    { "name": "deepseek", "runtime": "dsh", "role": "Mundane, high-volume work", "model": "deepseek-v4.1-flash", "lanes": ["ops"] },
+    { "name": "wire", "runtime": "claude-code", "role": "Daily AI news brief", "lanes": ["news"] },
+    { "name": "wren", "runtime": "muse", "role": "Social media partner, content calendar, contacts", "lanes": ["social"] },
+    { "name": "finch", "runtime": "dot", "role": "Email, calendar, paperwork follow-through", "lanes": ["ops"] }
+  ],
+  "routing": [
+    "mundane high-volume: DeepSeek V4.1 Flash",
+    "middle tier: GPT-5.6 Terra",
+    "hard: Claude Opus",
+    "never Claude Sonnet"
+  ],
+  "quickActions": [
+    { "label": "Standup", "to": "all", "text": "Standup. One status each: where you are, what is next, what is blocked." },
+    { "label": "Hand off", "to": "all", "text": "Post a handoff for anything you are pausing: what changed, the evidence, the next step." },
+    { "label": "Wiki lint", "to": "claude-code", "text": "Run aos wiki lint. Fix the mechanical issues. Post what needs my judgment.", "channel": "brain" },
+    { "label": "Morning brief", "to": "wire", "text": "Run today's brief.", "channel": "news" }
+  ],
+  "retentionDays": 60,
+  "wake": { "enabled": false, "allowAgentTriggered": false, "maxConcurrent": 2 },
+  "panel": { "width": 400, "height": 1000 }
+}

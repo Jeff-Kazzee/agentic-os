@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#16191c">
+<style>
+  @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-latin-500-normal.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-latin-600-normal.woff2) format("woff2"); font-weight: 600; font-display: swap; }
+  @font-face { font-family: "Schibsted Grotesk"; src: url(/fonts/schibsted-grotesk-latin-700-normal.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+
+  :root {
+    --ground: #16191c;
+    --surface: #1d2125;
+    --surface-2: #252a2f;
+    --rule: #2e3439;
+    --ink: #ebe7df;
+    --ink-2: #b9b6ae;
+    --muted: #868b90;
+    --faint: #5c6267;
+    --signal: #f4b544;
+    --signal-wash: rgba(244, 181, 68, .12);
+    --deny: #e5806e;
+    --font: "Schibsted Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --code: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --gutter: 16px;
+    --badge: 28px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--ground); color: var(--ink); font: 400 13.5px/1.5 var(--font); display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: var(--ink); color: var(--ground); }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--surface-2); border: 3px solid var(--ground); border-radius: 10px; }
+  svg { display: block; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+  /* ---------- header ---------- */
+  header { flex: none; padding: 12px var(--gutter) 0; border-bottom: 1px solid var(--rule); }
+  .titlebar { display: flex; align-items: center; gap: 10px; height: 28px; }
+  .title { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+  .conn { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .conn.on { background: var(--ink-2); }
+  .titlebar .space { flex: 1; }
+  .icon-btn { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
+  .icon-btn:hover { background: var(--surface); color: var(--ink); }
+  .icon-btn.active { color: var(--ink); }
+
+  .roster { display: flex; gap: 2px; margin: 12px calc(var(--gutter) * -1) 0; padding: 0 calc(var(--gutter) - 6px) 12px; overflow-x: auto; scrollbar-width: none; }
+  .roster::-webkit-scrollbar { display: none; }
+  .member { flex: none; min-width: 54px; max-width: 76px; padding-left: 4px; padding-right: 4px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0 4px; border-radius: 10px; }
+  .member:hover { background: var(--surface); }
+  .member .nm { font-size: 11px; color: var(--muted); max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .member.idle .badge { opacity: .38; }
+  .member.live .nm { color: var(--ink-2); }
+
+  /* The badge: a ring in the agent's color with its code inside, like a line marker. */
+  .badge { --c: var(--muted); flex: none; width: var(--badge); height: var(--badge); border-radius: 50%; border: 2.5px solid var(--c); background: var(--ground); display: grid; place-items: center; font-weight: 700; font-size: 11.5px; letter-spacing: -.02em; color: var(--ink); position: relative; }
+  .badge.sm { --badge: 20px; border-width: 2px; font-size: 9px; }
+  .badge.human { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+  .member.live .badge::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--c); border: 2px solid var(--ground); }
+
+  .tabs { display: flex; gap: 22px; }
+  .tab { padding: 4px 0 11px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; display: flex; gap: 6px; align-items: baseline; }
+  .tab:hover { color: var(--ink-2); }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ink); }
+  .tab .count { font-size: 12px; color: var(--faint); }
+  .tab .count.signal { color: var(--signal); font-weight: 600; }
+
+  /* ---------- panes ---------- */
+  main { flex: 1; min-height: 0; position: relative; }
+  .pane { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .pane.on { display: flex; }
+  .scroll { flex: 1; overflow-y: auto; }
+
+  .toolbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px calc(var(--gutter) - 8px); position: relative; }
+  .switcher { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 8px; font-weight: 600; }
+  .switcher:hover { background: var(--surface); }
+  .switcher .chev { color: var(--muted); }
+  .toolbar .unread { margin-left: auto; padding-right: 8px; font-size: 12px; color: var(--muted); }
+
+  .menu { position: absolute; z-index: 10; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 10px; padding: 5px; min-width: 210px; box-shadow: 0 14px 40px rgba(0, 0, 0, .45); display: none; }
+  .menu.on { display: block; }
+  .menu .item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 7px; color: var(--ink-2); }
+  .menu .item:hover, .menu .item.sel { background: var(--rule); color: var(--ink); }
+  .menu .item .n { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .menu .item .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .item .stack { display: flex; flex-direction: column; min-width: 0; }
+  .menu .sep { height: 1px; background: var(--rule); margin: 5px 4px; }
+  #channelMenu { left: calc(var(--gutter) - 8px); top: 40px; }
+
+  .waiting { flex: none; margin: 0 var(--gutter) 6px; padding: 8px 10px 8px 12px; border-left: 2px solid var(--signal); background: var(--signal-wash); border-radius: 0 8px 8px 0; display: flex; align-items: center; gap: 10px; }
+  .waiting span { flex: 1; color: var(--ink); }
+  .waiting button { font-weight: 600; color: var(--signal); }
+  .waiting[hidden] { display: none; }
+
+  /* ---------- feed ---------- */
+  .feed { padding: 4px 0 18px; }
+  .day { display: flex; align-items: center; gap: 12px; margin: 18px var(--gutter) 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
+  .day::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  .empty { margin: 40px var(--gutter); color: var(--muted); max-width: 30ch; }
+  .empty strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
+  .empty code { font: 12px var(--code); color: var(--ink-2); }
+
+  .msg { display: grid; grid-template-columns: var(--badge) 1fr; column-gap: 12px; padding: 6px var(--gutter); position: relative; }
+  .msg:hover { background: rgba(255, 255, 255, .025); }
+  .msg.cont { padding-top: 1px; }
+  .msg.cont > .badge { visibility: hidden; height: 0; }
+  .msg.cont .head { display: none; }
+  .msg.fresh { animation: arrive 1.6s ease-out; }
+  @keyframes arrive { from { background: var(--surface-2); } to { background: transparent; } }
+  .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .head .who { font-weight: 600; }
+  .head .where { color: var(--muted); font-size: 12px; }
+  .head time { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
+  .text { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .text code { font: 12.5px var(--code); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .text pre { font: 12px/1.55 var(--code); background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; margin: 6px 0; overflow-x: auto; white-space: pre; }
+  .text a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  .text a:hover { text-decoration-color: var(--ink-2); }
+  .at { font-weight: 600; color: var(--ink-2); }
+  .at.you { color: var(--signal); }
+  .replies { margin-top: 4px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+  .replies:hover { color: var(--ink); }
+  .msg .act { position: absolute; right: 12px; top: 4px; display: none; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 8px; }
+  .msg:hover .act, .msg:focus-within .act { display: flex; }
+  .msg .act button { padding: 4px 9px; font-size: 12px; color: var(--ink-2); }
+  .msg .act button:hover { color: var(--ink); }
+
+  /* Activity rows: status, done, claims. Quieter than conversation. */
+  .activity { display: flex; align-items: center; gap: 10px; padding: 4px var(--gutter); color: var(--muted); }
+  .activity .badge-slot { width: var(--badge); display: grid; place-items: center; flex: none; }
+  .activity .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .activity .line b { font-weight: 600; color: var(--ink-2); }
+  .activity .line .done { color: var(--ink-2); }
+  .activity time { color: var(--faint); font-size: 12px; }
+  .activity.wrap .line { white-space: normal; }
+  .system { text-align: center; color: var(--faint); font-size: 12px; padding: 4px var(--gutter); }
+
+  .handoff { margin-top: 4px; padding: 9px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+  .handoff .label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+
+  /* Decisions. The one place the signal color lives. */
+  .decision { margin-top: 6px; padding: 10px 12px; border-left: 2px solid var(--signal); background: var(--signal-wash); border-radius: 0 10px 10px 0; }
+  .decision.closed { border-left-color: var(--rule); background: var(--surface); }
+  .decision .state { font-size: 12px; font-weight: 600; color: var(--signal); margin-bottom: 6px; }
+  .decision.closed .state { color: var(--muted); font-weight: 500; margin: 0; }
+  .decision.closed .state .denied { color: var(--deny); }
+  .decision pre { font: 11.5px/1.5 var(--code); color: var(--ink-2); background: var(--ground); border: 1px solid var(--rule); border-radius: 7px; padding: 7px 9px; margin: 0 0 8px; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+  .decision .answer { margin-top: 4px; color: var(--ink-2); }
+  .decision .btn:not(.primary):not(.quiet) { background: transparent; border-color: rgba(235, 231, 223, .22); }
+  .decision .btn:not(.primary):not(.quiet):hover { border-color: rgba(235, 231, 223, .45); }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { height: 30px; padding: 0 12px; border-radius: 8px; font-weight: 600; font-size: 13px; border: 1px solid var(--rule); color: var(--ink); background: var(--surface); }
+  .btn:hover { border-color: var(--faint); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+  .btn.primary:hover { background: #fff; }
+  .btn.quiet { border-color: transparent; background: none; color: var(--ink-2); }
+  .btn.quiet:hover { color: var(--ink); }
+  .reply-row { display: none; gap: 6px; margin-top: 8px; }
+  .reply-row.on { display: flex; }
+  .reply-row input { flex: 1; min-width: 0; height: 30px; }
+
+  input, textarea, select { font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--rule); border-radius: 8px; padding: 0 10px; outline: none; }
+  input:focus, textarea:focus, select:focus { border-color: var(--muted); }
+  ::placeholder { color: var(--faint); }
+
+  .section { margin: 18px var(--gutter) 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); display: flex; gap: 8px; align-items: baseline; }
+  .section .n { color: var(--faint); font-weight: 500; }
+  .asklist .msg { padding-top: 10px; padding-bottom: 10px; }
+
+  /* ---------- tasks ---------- */
+  .task-add { flex: none; display: flex; gap: 8px; padding: 12px var(--gutter); border-bottom: 1px solid var(--rule); }
+  .task-add input { flex: 1; min-width: 0; height: 34px; }
+  .task-add select { height: 34px; padding: 0 8px; color: var(--ink-2); }
+  .task { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: start; padding: 8px var(--gutter); }
+  .task:hover { background: rgba(255, 255, 255, .025); }
+  .check { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; color: var(--ground); }
+  .check:hover { border-color: var(--ink-2); }
+  .task.done .check { background: var(--muted); border-color: var(--muted); }
+  .task.parked .check { border-style: dashed; }
+  .task .task-title { color: var(--ink); }
+  .task.done .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+  .task .info { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .task .side { display: flex; align-items: center; gap: 4px; }
+  .task .ops { display: none; }
+  .task:hover .ops, .task:focus-within .ops { display: flex; }
+  .task .ops button { font-size: 12px; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
+  .task .ops button:hover { color: var(--ink); background: var(--surface-2); }
+
+  /* ---------- composer ---------- */
+  .composer { flex: none; padding: 8px var(--gutter) 12px; position: relative; }
+  .field { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; }
+  .field:focus-within { border-color: var(--muted); }
+  .field textarea { flex: 1; border: 0; background: none; padding: 5px 0; resize: none; min-height: 20px; max-height: 200px; line-height: 1.45; }
+  .field textarea:focus-visible { outline: none; }
+  .send { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--ink); color: var(--ground); }
+  .send:disabled { background: var(--surface-2); color: var(--faint); cursor: default; }
+  .hint { display: flex; gap: 14px; padding: 6px 4px 0; font-size: 11.5px; color: var(--faint); }
+  .hint kbd { font: 600 11px var(--font); color: var(--muted); }
+  .composer .menu { bottom: calc(100% - 2px); left: var(--gutter); right: var(--gutter); min-width: 0; }
+
+  /* ---------- thread drawer ---------- */
+  .drawer { position: absolute; inset: 0; z-index: 6; background: var(--ground); display: flex; flex-direction: column; transform: translateX(102%); transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+  .drawer.on { transform: none; box-shadow: -20px 0 40px rgba(0, 0, 0, .3); }
+  .drawer-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px calc(var(--gutter) - 8px); border-bottom: 1px solid var(--rule); }
+  .drawer-head .t { font-weight: 600; }
+  .drawer-head .where { color: var(--muted); font-size: 12px; }
+
+  .toast { position: fixed; left: 50%; bottom: 92px; transform: translate(-50%, 8px); background: var(--ink); color: var(--ground); font-weight: 600; font-size: 12.5px; padding: 7px 12px; border-radius: 8px; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .offline { display: none; padding: 7px var(--gutter); font-size: 12.5px; color: var(--deny); background: rgba(229, 128, 110, .08); border-bottom: 1px solid var(--rule); }
+  .offline.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="titlebar">
+    <span class="title">Board</span>
+    <span class="conn" id="conn" title="Connecting"></span>
+    <span class="space"></span>
+    <button class="icon-btn" id="notifBtn" title="Notify me about asks and mentions" aria-label="Notifications">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+    </button>
+  </div>
+  <div class="roster" id="roster" aria-label="Agents"></div>
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-tab="chat" role="tab">Chat</button>
+    <button class="tab" data-tab="asks" role="tab">Asks <span class="count" id="askCount"></span></button>
+    <button class="tab" data-tab="tasks" role="tab">Tasks <span class="count" id="taskCount"></span></button>
+  </nav>
+</header>
+<div class="offline" id="offline">Lost the connection to the board server. Reconnecting.</div>
+
+<main>
+  <section class="pane on" id="pane-chat">
+    <div class="toolbar">
+      <button class="switcher" id="switcher" aria-haspopup="true"><span id="chanLabel">All channels</span>
+        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <span class="unread" id="unread"></span>
+      <div class="menu" id="channelMenu" role="menu"></div>
+    </div>
+    <div class="waiting" id="waiting" hidden><span id="waitingText"></span><button data-tab="asks">Review</button></div>
+    <div class="scroll" id="feedScroll"><div class="feed" id="feed"></div></div>
+    <form class="composer" id="composer" autocomplete="off">
+      <div class="menu" id="pop" role="listbox"></div>
+      <div class="field">
+        <textarea id="input" rows="1" placeholder="Message"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+        </button>
+      </div>
+      <div class="hint"><span><kbd>@</kbd> address an agent</span><span><kbd>/</kbd> quick actions</span><span><kbd>Shift Enter</kbd> new line</span></div>
+    </form>
+  </section>
+
+  <section class="pane" id="pane-asks"><div class="scroll"><div class="feed asklist" id="asks"></div></div></section>
+
+  <section class="pane" id="pane-tasks">
+    <form class="task-add" id="taskform">
+      <input id="taskTitle" placeholder="Add a task" aria-label="Task title">
+      <select id="taskLane" aria-label="Channel"></select>
+    </form>
+    <div class="scroll"><div class="feed" id="tasks"></div></div>
+  </section>
+
+  <aside class="drawer" id="drawer" aria-label="Thread">
+    <div class="drawer-head">
+      <button class="icon-btn" id="closeThread" aria-label="Back">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <span class="t">Thread</span><span class="where" id="threadWhere"></span>
+    </div>
+    <div class="scroll" id="threadScroll"><div class="feed" id="threadFeed"></div></div>
+    <form class="composer" id="threadComposer" autocomplete="off">
+      <div class="menu" id="tpop" role="listbox"></div>
+      <div class="field">
+        <textarea id="tinput" rows="1" placeholder="Reply"></textarea>
+        <button class="send" type="submit" aria-label="Send reply" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+        </button>
+      </div>
+    </form>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const TOKEN = "__AOS_TOKEN__";
+const $ = (s) => document.querySelector(s);
+const H = { "content-type": "application/json", "x-aos-token": TOKEN };
+const ICON_CHECK = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+const ICON_THREAD = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+// Ring colors for agents without one in the config. Chosen to read apart on slate at 28px.
+const RINGS = ["#7fb6d9", "#9cc27a", "#d68fa6", "#56b9a9", "#c9a97a", "#a59ad9", "#d98a6c", "#8fa3b8"];
+
+const S = {
+  human: "", names: [], channels: [], agents: [], presence: new Map(),
+  messages: new Map(), tasks: new Map(), quick: [],
+  channel: load("channel") || "all", tab: "chat", thread: null, connected: false, fresh: new Set(),
+  look: new Map(),
+};
+
+function load(k) { try { return localStorage.getItem("aos." + k); } catch { return null; } }
+function save(k, v) { try { localStorage.setItem("aos." + k, v); } catch {} }
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: H, body: JSON.stringify(body) } : { headers: H });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---------- identity: badge code and ring color per name ----------
+
+function buildLooks() {
+  S.look.clear();
+  const base = (n) => n.includes("-") ? n.split("-").map((p) => p[0]).join("").slice(0, 2).toUpperCase() : n[0].toUpperCase();
+  const names = S.names;
+  const counts = {};
+  for (const n of names) { const c = S.agents.find((a) => a.name === n)?.code || base(n); counts[c] = (counts[c] || 0) + 1; }
+  names.forEach((n, i) => {
+    const spec = S.agents.find((a) => a.name === n) || {};
+    let code = spec.code || base(n);
+    if (!spec.code && counts[code] > 1) code = n[0].toUpperCase() + n[1];
+    const idx = S.agents.findIndex((a) => a.name === n);
+    S.look.set(n, { code, color: spec.color || RINGS[Math.max(idx, 0) % RINGS.length], human: n === S.human });
+  });
+}
+function look(n) { return S.look.get(n) || { code: (n[0] || "?").toUpperCase(), color: "var(--muted)", human: false }; }
+function badge(n, cls = "") {
+  const l = look(n);
+  return `<span class="badge ${cls}${l.human ? " human" : ""}" style="--c:${l.color}" aria-hidden="true">${esc(l.code)}</span>`;
+}
+
+// ---------- boot and stream ----------
+
+async function boot() {
+  const st = await api("/api/state");
+  S.human = st.human; S.names = st.names; S.channels = st.channels; S.agents = st.agents; S.quick = st.quickActions || [];
+  buildLooks();
+  S.messages.clear(); S.tasks.clear(); S.presence.clear();
+  for (const m of st.messages) S.messages.set(m.id, m);
+  for (const a of st.asks) S.messages.set(a.id, a);
+  for (const t of st.tasks) S.tasks.set(t.id, t);
+  for (const p of st.presence) S.presence.set(p.name, p);
+  if (S.channel !== "all" && !S.channels.includes(S.channel)) S.channel = "all";
+  renderAll();
+  scrollFeed(true);
+}
+
+function connect() {
+  const es = new EventSource("/api/events?token=" + TOKEN);
+  es.onopen = () => {
+    $("#offline").classList.remove("on"); $("#conn").classList.add("on"); $("#conn").title = "Connected";
+    if (!S.connected) { S.connected = true; boot().catch(() => {}); }
+  };
+  es.onerror = () => { S.connected = false; $("#offline").classList.add("on"); $("#conn").classList.remove("on"); $("#conn").title = "Reconnecting"; };
+  es.onmessage = (e) => onEvent(JSON.parse(e.data));
+}
+
+function onEvent(ev) {
+  if (ev.type === "message" || ev.type === "message_update") {
+    const m = ev.message;
+    const prev = S.messages.get(m.id);
+    if (prev && prev.replies != null && m.replies == null) m.replies = prev.replies;
+    S.messages.set(m.id, m);
+    if (ev.type === "message") {
+      if (m.thread) { const root = S.messages.get(m.thread); if (root) root.replies = (root.replies || 0) + 1; }
+      if (m.author !== S.human) S.fresh.add(m.id);
+      notifyFor(m);
+    }
+    const near = nearBottom();
+    renderFeed(); renderAsks(); renderChannels();
+    if (S.thread) renderThread();
+    if (near || m.author === S.human) scrollFeed(true);
+  } else if (ev.type === "task") { S.tasks.set(ev.task.id, ev.task); renderTasks(); }
+  else if (ev.type === "presence") { S.presence.set(ev.presence.name, ev.presence); renderRoster(); }
+}
+
+// ---------- text ----------
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function rich(text) {
+  return String(text).split(/```/).map((part, i) => {
+    if (i % 2) return `<pre>${esc(part.replace(/^\w*\n/, ""))}</pre>`;
+    let h = esc(part);
+    h = h.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    h = h.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\//, "")}</a>`);
+    h = h.replace(/(^|[^\w@])@([a-z0-9][a-z0-9_-]*)/gi, (all, pre, n) => {
+      const you = [S.human, "all", "everyone"].includes(n.toLowerCase());
+      return `${pre}<span class="at${you ? " you" : ""}">@${n}</span>`;
+    });
+    return h;
+  }).join("");
+}
+
+function ago(ts) {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const dayKey = (ts) => new Date(ts).toDateString();
+function dayLabel(ts) {
+  const d = new Date(ts).toDateString();
+  if (d === new Date().toDateString()) return "Today";
+  if (d === new Date(Date.now() - 86400000).toDateString()) return "Yesterday";
+  return new Date(ts).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+}
+
+// ---------- message rendering ----------
+
+function stamp(m) { return `<time datetime="${new Date(m.ts).toISOString()}" title="${new Date(m.ts).toLocaleString()}">${clock(m.ts)}</time>`; }
+function where(m, inThread) { return S.channel === "all" && !inThread ? `<span class="where">#${esc(m.channel)}</span>` : ""; }
+
+function msgHTML(m, prev, inThread) {
+  if (m.kind === "system") return `<div class="system">${rich(m.body)}</div>`;
+  if (m.kind === "status" || m.kind === "done") return activityHTML(m);
+  if (m.kind === "answer" && !inThread) return "";
+
+  const cont = prev && prev.author === m.author && prev.channel === m.channel && m.ts - prev.ts < 300000
+    && ["chat", "answer"].includes(m.kind) && ["chat", "answer"].includes(prev.kind);
+  const fresh = S.fresh.has(m.id) ? " fresh" : "";
+  S.fresh.delete(m.id);
+  let body = `<div class="text">${rich(m.body)}</div>`;
+  if (m.kind === "handoff") body = `<div class="handoff"><div class="label">Handoff</div><div class="text">${rich(m.body)}</div></div>`;
+  if (m.kind === "ask" || m.kind === "permission") body = decisionHTML(m);
+  const replies = !inThread && m.replies ? `<button class="replies" data-thread="${m.id}">${ICON_THREAD}${m.replies} ${m.replies === 1 ? "reply" : "replies"}</button>` : "";
+  const act = !inThread ? `<div class="act"><button data-thread="${m.id}">Reply in thread</button></div>` : "";
+  return `<article class="msg${cont ? " cont" : ""}${fresh}" data-id="${m.id}">
+    ${badge(m.author)}
+    <div>
+      <div class="head"><span class="who">${esc(m.author)}</span>${where(m, inThread)}${stamp(m)}</div>
+      ${body}${replies}
+    </div>${act}
+  </article>`;
+}
+
+function activityHTML(m) {
+  const verb = m.kind === "done" ? `<span class="done">${esc(m.body)}</span>` : esc(m.body);
+  return `<div class="activity" data-id="${m.id}" title="${esc(m.body)}">
+    <span class="badge-slot">${badge(m.author, "sm")}</span>
+    <span class="line"><b>${esc(m.author)}</b> ${verb}</span>
+    ${stamp(m)}
+  </div>`;
+}
+
+function decisionHTML(m) {
+  const perm = m.kind === "permission";
+  const [first, ...rest] = String(m.body).split("\n");
+  const question = perm
+    ? `<div class="text">Wants to run ${esc(first)}</div>`
+    : `<div class="text">${rich(m.body)}</div>`;
+  const preview = perm && rest.length ? `<pre>${esc(rest.join("\n"))}</pre>` : "";
+  if (m.state === "open") {
+    const btns = perm
+      ? `<button class="btn primary" data-decide="${m.id}" data-v="approved">Allow</button><button class="btn" data-decide="${m.id}" data-v="denied">Deny</button>`
+      : `<button class="btn primary" data-decide="${m.id}" data-v="approved">Approve</button><button class="btn" data-decide="${m.id}" data-v="denied">Deny</button><button class="btn quiet" data-replyto="${m.id}">Answer</button>`;
+    return `${question}<div class="decision"><div class="state">${perm ? "Tool approval needed" : "Waiting on you"}</div>${preview}
+      <div class="btns">${btns}</div>
+      <div class="reply-row" id="rr-${m.id}"><input placeholder="Your answer" data-answer="${m.id}" aria-label="Answer"><button class="btn primary" data-answerbtn="${m.id}">Send</button></div>
+    </div>`;
+  }
+  const verdict = { approved: perm ? "Allowed" : "Approved", denied: "Denied", answered: "Answered", withdrawn: "Withdrawn" }[m.state] || m.state;
+  return `${question}<div class="decision closed">${preview}<div class="state"><span class="${m.state === "denied" ? "denied" : ""}">${verdict}</span>${m.decided_by ? ` by ${esc(m.decided_by)}` : ""}${m.decided_at ? `, ${ago(m.decided_at)}` : ""}</div>
+    ${m.answer ? `<div class="answer">${rich(m.answer)}</div>` : ""}</div>`;
+}
+
+// ---------- renderers ----------
+
+function renderFeed() {
+  const ms = [...S.messages.values()].filter((m) => !m.thread && (S.channel === "all" || m.channel === S.channel)).sort((a, b) => a.id - b.id).slice(-300);
+  if (!ms.length) {
+    $("#feed").innerHTML = `<div class="empty"><strong>No messages here yet</strong>Write below to start. Agents post from their sessions with <code>aos post</code>.</div>`;
+  } else {
+    let html = "", prev = null, day = "";
+    for (const m of ms) {
+      if (dayKey(m.ts) !== day) { day = dayKey(m.ts); html += `<div class="day">${dayLabel(m.ts)}</div>`; prev = null; }
+      html += msgHTML(m, prev, false);
+      prev = m;
+    }
+    $("#feed").innerHTML = html;
+  }
+  const ch = S.channel === "all" ? "general" : S.channel;
+  $("#input").placeholder = `Message #${ch}`;
+}
+
+function unreadByChannel() {
+  const seen = Number(load("seen") || 0), out = {};
+  for (const m of S.messages.values()) if (m.id > seen && m.author !== S.human && !m.thread && m.kind !== "system") out[m.channel] = (out[m.channel] || 0) + 1;
+  return out;
+}
+
+function renderChannels() {
+  $("#chanLabel").textContent = S.channel === "all" ? "All channels" : "#" + S.channel;
+  const u = unreadByChannel();
+  const total = Object.values(u).reduce((a, b) => a + b, 0);
+  const elsewhere = S.channel === "all" ? 0 : Object.entries(u).filter(([c]) => c !== S.channel).reduce((a, [, n]) => a + n, 0);
+  $("#unread").textContent = elsewhere ? `${elsewhere} unread in other channels` : "";
+  $("#channelMenu").innerHTML =
+    `<button class="item${S.channel === "all" ? " sel" : ""}" data-chan="all">All channels</button><div class="sep"></div>` +
+    S.channels.map((c) => `<button class="item${S.channel === c ? " sel" : ""}" data-chan="${c}">#${esc(c)}${u[c] ? `<span class="n">${u[c]}</span>` : ""}</button>`).join("");
+}
+
+function presenceState(name) {
+  const p = S.presence.get(name);
+  if (!p) return "idle";
+  if (p.live_until > Date.now()) return "live";
+  if (Date.now() - p.last_seen < 15 * 60000) return "recent";
+  return "idle";
+}
+
+function renderRoster() {
+  $("#roster").innerHTML = S.names.filter((n) => n !== S.human).map((n) => {
+    const st = presenceState(n), p = S.presence.get(n);
+    const label = { live: "In a session now", recent: "Active recently", idle: "Idle" }[st];
+    const title = `${n}. ${label}${p ? `, seen ${ago(p.last_seen)}` : ""}${p && p.status ? `\n${p.status}` : ""}\nClick to message`;
+    return `<button class="member ${st}" data-mention="${n}" title="${esc(title)}" style="--c:${look(n).color}">${badge(n)}<span class="nm">${esc(n)}</span></button>`;
+  }).join("");
+}
+
+function renderAsks() {
+  const all = [...S.messages.values()].filter((m) => m.kind === "ask" || m.kind === "permission").sort((a, b) => b.id - a.id);
+  const open = all.filter((m) => m.state === "open");
+  const closed = all.filter((m) => m.state !== "open").slice(0, 15);
+  const c = $("#askCount");
+  c.textContent = open.length || "";
+  c.classList.toggle("signal", open.length > 0);
+  $("#waiting").hidden = !open.length || S.tab !== "chat";
+  $("#waitingText").textContent = open.length === 1 ? "1 decision is waiting on you" : `${open.length} decisions are waiting on you`;
+  const card = (m) => msgHTML({ ...m, replies: 0 }, null, true).replace('class="msg', 'class="msg ask-card');
+  $("#asks").innerHTML =
+    (open.length ? `<div class="section">Waiting on you <span class="n">${open.length}</span></div>` + open.map(card).join("") : `<div class="empty"><strong>Nothing is waiting on you</strong>Agents ask from their sessions with <code>aos ask</code>. Their questions land here.</div>`) +
+    (closed.length ? `<div class="section">Decided recently</div>` + closed.map(card).join("") : "");
+  document.title = (open.length ? `(${open.length}) ` : "") + "Board";
+}
+
+function renderTasks() {
+  const ts = [...S.tasks.values()];
+  const order = { claimed: 0, open: 1, parked: 2, done: 3 };
+  ts.sort((a, b) => order[a.state] - order[b.state] || b.updated_at - a.updated_at);
+  $("#taskCount").textContent = ts.filter((t) => t.state === "open" || t.state === "claimed").length || "";
+  const row = (t) => `<div class="task ${t.state}">
+    <button class="check" data-task="${t.id}" data-s="${t.state === "done" ? "open" : "done"}" aria-label="${t.state === "done" ? "Reopen" : "Mark done"}">${t.state === "done" ? ICON_CHECK : ""}</button>
+    <div><div class="task-title">${esc(t.title)}</div><div class="info">#${esc(t.lane)}${t.note ? `. ${esc(t.note)}` : ""}. Updated ${ago(t.updated_at)}</div></div>
+    <div class="side"><span class="ops">${t.state === "open" || t.state === "claimed" ? `<button data-task="${t.id}" data-s="parked">Park</button>` : t.state === "parked" ? `<button data-task="${t.id}" data-s="open">Reopen</button>` : ""}</span>${t.owner ? `<span title="${esc(t.owner)}">${badge(t.owner, "sm")}</span>` : ""}</div>
+  </div>`;
+  const group = (state, label) => { const g = ts.filter((t) => t.state === state); return g.length ? `<div class="section">${label} <span class="n">${g.length}</span></div>` + g.map(row).join("") : ""; };
+  $("#tasks").innerHTML = (group("claimed", "In progress") + group("open", "Open") + group("parked", "Parked") + group("done", "Done in the last 3 days"))
+    || `<div class="empty"><strong>No tasks</strong>Add one above. Keep each task to one sitting and one outcome.</div>`;
+  const cur = $("#taskLane").value;
+  $("#taskLane").innerHTML = S.channels.map((c) => `<option value="${c}">#${c}</option>`).join("");
+  if (cur) $("#taskLane").value = cur;
+}
+
+function renderThread() {
+  const items = [...S.messages.values()].filter((m) => m.id === S.thread || m.thread === S.thread).sort((a, b) => a.id - b.id);
+  const root = items[0];
+  $("#threadWhere").textContent = root ? `#${root.channel}` : "";
+  let prev = null;
+  $("#threadFeed").innerHTML = items.map((m) => { const h = msgHTML(m, prev, true); prev = m; return h; }).join("");
+  const f = $("#threadScroll"); f.scrollTop = f.scrollHeight;
+}
+
+function renderAll() { renderRoster(); renderChannels(); renderFeed(); renderAsks(); renderTasks(); }
+
+function nearBottom() { const f = $("#feedScroll"); return f.scrollHeight - f.scrollTop - f.clientHeight < 140; }
+function scrollFeed(force) { const f = $("#feedScroll"); if (force || nearBottom()) f.scrollTop = f.scrollHeight; markSeen(); }
+function markSeen() {
+  if (S.tab !== "chat" || document.visibilityState !== "visible") return;
+  save("seen", String(Math.max(0, ...S.messages.keys())));
+  renderChannels();
+}
+
+// ---------- notifications ----------
+
+function notifyFor(m) {
+  if (m.author === S.human) return;
+  const forYou = m.mentions.includes(S.human) || m.mentions.includes("all") || m.kind === "ask" || m.kind === "permission";
+  if (!forYou || (document.visibilityState === "visible" && document.hasFocus())) return;
+  if ("Notification" in window && Notification.permission === "granted") {
+    const title = m.kind === "ask" ? `${m.author} is asking` : m.kind === "permission" ? `${m.author} wants to run a tool` : m.author;
+    const n = new Notification(title, { body: m.body.slice(0, 180), tag: "aos-" + m.id });
+    n.onclick = () => { window.focus(); if (m.kind === "ask" || m.kind === "permission") setTab("asks"); n.close(); };
+  }
+}
+function syncNotif() {
+  const b = $("#notifBtn");
+  if (!("Notification" in window)) { b.hidden = true; return; }
+  const on = Notification.permission === "granted";
+  b.classList.toggle("active", on);
+  b.title = on ? "Notifications are on" : "Notify me about asks and mentions";
+}
+
+// ---------- composer menus: @ mentions and / quick actions ----------
+
+function composerMenu(textarea, pop) {
+  let sel = 0, items = [], mode = null, start = -1;
+  const close = () => { pop.classList.remove("on"); items = []; mode = null; };
+  const draw = () => {
+    if (!items.length) return close();
+    sel = Math.min(sel, items.length - 1);
+    pop.innerHTML = items.map((it, i) => mode === "at"
+      ? `<button type="button" class="item${i === sel ? " sel" : ""}" data-i="${i}">${it === "all" ? `<span class="badge sm" style="--c:var(--muted)">@</span>` : badge(it, "sm")}<span>${it === "all" ? "Everyone" : esc(it)}</span><span class="n">${it === "all" ? "" : { live: "in session", recent: "recent", idle: "idle" }[presenceState(it)]}</span></button>`
+      : `<button type="button" class="item${i === sel ? " sel" : ""}" data-i="${i}"><span class="stack"><span>${esc(it.label)}</span><span class="sub">${it.to && it.to !== "none" ? "@" + esc(it.to) + " " : ""}${esc(it.text)}</span></span></button>`).join("");
+    pop.classList.add("on");
+  };
+  const update = () => {
+    const v = textarea.value, pos = textarea.selectionStart;
+    if (S.quick.length && /^\/\S*$/.test(v)) {
+      mode = "slash";
+      const q = v.slice(1).toLowerCase();
+      items = S.quick.filter((a) => a.label.toLowerCase().includes(q));
+      return draw();
+    }
+    const m = v.slice(0, pos).match(/(^|\s)@([a-z0-9_-]*)$/i);
+    if (!m) return close();
+    mode = "at"; start = pos - m[2].length;
+    const q = m[2].toLowerCase();
+    items = [...S.names.filter((n) => n !== S.human), "all"].filter((n) => n.startsWith(q) || (n === "all" && "everyone".startsWith(q))).slice(0, 8);
+    draw();
+  };
+  const pick = (i) => {
+    if (mode === "slash") {
+      const a = items[i];
+      textarea.value = ""; autosize(textarea); close();
+      const to = a.to && a.to !== "none" ? `@${a.to} ` : "";
+      send(to + a.text, { channel: a.channel }).then(() => toast(`Sent: ${a.label}`)).catch(() => {});
+      return;
+    }
+    const v = textarea.value, pos = textarea.selectionStart;
+    textarea.value = v.slice(0, start) + items[i] + " " + v.slice(pos);
+    const c = start + items[i].length + 1;
+    textarea.setSelectionRange(c, c); close(); textarea.focus(); autosize(textarea);
+  };
+  textarea.addEventListener("input", () => { sel = 0; update(); });
+  textarea.addEventListener("keydown", (e) => {
+    if (!items.length) return;
+    if (e.key === "ArrowDown") { sel = (sel + 1) % items.length; draw(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = (sel - 1 + items.length) % items.length; draw(); e.preventDefault(); }
+    else if (e.key === "Tab" || e.key === "Enter") { pick(sel); e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (e.key === "Escape") close();
+  });
+  pop.addEventListener("mousedown", (e) => { const d = e.target.closest("[data-i]"); if (d) { e.preventDefault(); pick(Number(d.dataset.i)); } });
+  textarea.addEventListener("blur", () => setTimeout(close, 120));
+}
+
+function autosize(t) {
+  t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px";
+  const btn = t.closest("form").querySelector(".send");
+  if (btn) btn.disabled = !t.value.trim();
+}
+
+// ---------- actions ----------
+
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2200); }
+
+async function send(body, extra = {}) {
+  body = body.trim();
+  if (!body) return;
+  const channel = extra.thread ? undefined : (extra.channel || (S.channel === "all" ? "general" : S.channel));
+  try { await api("/api/messages", { body, channel, ...extra }); }
+  catch (e) { toast(`Not sent. ${e.message}`); throw e; }
+}
+
+async function decide(id, decision, answer) {
+  try {
+    await api(`/api/asks/${id}/decide`, { decision, answer });
+    toast({ approved: "Approved", denied: "Denied", answered: "Answer sent" }[decision]);
+  } catch (e) { toast(e.message); }
+}
+
+function setTab(t) {
+  S.tab = t;
+  document.querySelectorAll(".tab").forEach((b) => { b.classList.toggle("on", b.dataset.tab === t); b.setAttribute("aria-selected", b.dataset.tab === t); });
+  document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === "pane-" + t));
+  renderAsks();
+  if (t === "chat") { scrollFeed(true); $("#input").focus(); }
+}
+
+function openThread(id) {
+  const m = S.messages.get(id);
+  S.thread = m && m.thread ? m.thread : id;
+  $("#drawer").classList.add("on");
+  api(`/api/thread/${S.thread}`).then((items) => { for (const x of items) S.messages.set(x.id, { ...S.messages.get(x.id), ...x }); renderThread(); }).catch(() => {});
+  renderThread();
+  setTimeout(() => $("#tinput").focus(), 220);
+}
+function closeThread() { $("#drawer").classList.remove("on"); S.thread = null; }
+
+document.addEventListener("click", (e) => {
+  const menu = $("#channelMenu");
+  if (!e.target.closest("#switcher") && !e.target.closest("#channelMenu")) menu.classList.remove("on");
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.id === "switcher") menu.classList.toggle("on");
+  else if (t.dataset.tab) setTab(t.dataset.tab);
+  else if (t.dataset.chan) { S.channel = t.dataset.chan; save("channel", S.channel); menu.classList.remove("on"); renderChannels(); renderFeed(); scrollFeed(true); }
+  else if (t.dataset.thread) openThread(Number(t.dataset.thread));
+  else if (t.dataset.decide) decide(Number(t.dataset.decide), t.dataset.v);
+  else if (t.dataset.replyto) { const r = document.querySelectorAll(`#rr-${t.dataset.replyto}`); r.forEach((x) => x.classList.add("on")); const i = [...r].find((x) => x.offsetParent)?.querySelector("input"); i && i.focus(); }
+  else if (t.dataset.answerbtn) { const i = [...document.querySelectorAll(`[data-answer="${t.dataset.answerbtn}"]`)].find((x) => x.value.trim()); if (i) decide(Number(t.dataset.answerbtn), "answered", i.value.trim()); }
+  else if (t.dataset.task) api(`/api/tasks/${t.dataset.task}`, { state: t.dataset.s }).catch((er) => toast(er.message));
+  else if (t.dataset.mention) { const i = $("#input"); setTab("chat"); i.value = `@${t.dataset.mention} ` + i.value.replace(/^@\S+\s/, ""); i.focus(); autosize(i); }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("[data-answer]") && e.key === "Enter" && e.target.value.trim()) decide(Number(e.target.dataset.answer), "answered", e.target.value.trim());
+  if (e.key === "Escape") { if (S.thread) closeThread(); $("#channelMenu").classList.remove("on"); }
+});
+
+function wireComposer(form, input, pop, extra) {
+  composerMenu(input, pop);
+  input.addEventListener("input", () => autosize(input));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = input.value;
+    if (!v.trim()) return;
+    input.value = ""; autosize(input);
+    try { await send(v, extra()); } catch { input.value = v; autosize(input); }
+  });
+}
+wireComposer($("#composer"), $("#input"), $("#pop"), () => ({}));
+wireComposer($("#threadComposer"), $("#tinput"), $("#tpop"), () => ({ thread: S.thread }));
+
+$("#closeThread").onclick = closeThread;
+$("#taskform").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const title = $("#taskTitle").value.trim();
+  if (!title) return;
+  api("/api/tasks", { title, lane: $("#taskLane").value }).then(() => { $("#taskTitle").value = ""; toast("Task added"); }).catch((er) => toast(er.message));
+});
+$("#notifBtn").onclick = async () => {
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "granted") { toast("Notifications are on. Turn them off in the browser's site settings."); return; }
+  await Notification.requestPermission(); syncNotif();
+};
+document.addEventListener("visibilitychange", markSeen);
+window.addEventListener("focus", markSeen);
+setInterval(() => { renderRoster(); renderAsks(); }, 30000);
+
+syncNotif();
+boot().then(connect).catch((e) => { $("#feed").innerHTML = `<div class="empty"><strong>Could not load the board</strong>${esc(e.message)}. Check that aos serve is running.</div>`; connect(); });
+</script>
+</body>
+</html>
