@@ -26,7 +26,8 @@ const human = { AOS_I_AM_HUMAN: "1" };
 
 beforeEach(() => {
   home = freshHome();
-  expect(aos(["init"]).code).toBe(0);
+  const r = aos(["init"]);
+  if (r.code !== 0) throw new Error(`aos init failed (${r.code}): ${r.err || r.out}`);
 });
 
 afterAll(() => {
