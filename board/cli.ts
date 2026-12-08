@@ -60,7 +60,12 @@ function me(): string {
 
 async function textArg(parts: string[]): Promise<string> {
   const t = parts.join(" ");
-  if (t === "-" || (!t && !process.stdin.isTTY)) return (await Bun.stdin.text()).trim();
+  if (t === "-" || (!t && !process.stdin.isTTY)) {
+    // Read stdin as a Node stream. It behaves the same for pipes on Windows, macOS and Linux.
+    const chunks: Buffer[] = [];
+    for await (const c of process.stdin) chunks.push(Buffer.from(c));
+    return Buffer.concat(chunks).toString("utf8").trim();
+  }
   return t;
 }
 

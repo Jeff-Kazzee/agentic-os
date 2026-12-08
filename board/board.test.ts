@@ -62,8 +62,13 @@ describe("messages", () => {
     expect(r.err).toContain("is the human");
   });
 
-  test("stdin text with quotes survives", () => {
-    aos(["post", "-", "--as", "codex"], {}, 'He said "ship it"; then left.\nSecond line.');
+  test("piped text with quotes survives", async () => {
+    const p = Bun.spawn(["bun", CLI, "post", "-", "--as", "codex"], {
+      env: { ...process.env, AOS_HOME: home, AOS_AGENT: "" }, stdin: "pipe", stdout: "pipe", stderr: "pipe",
+    });
+    p.stdin.write('He said "ship it"; then left.\nSecond line.');
+    p.stdin.end();
+    expect(await p.exited).toBe(0);
     expect(aos(["read"]).out).toContain('He said "ship it"; then left.');
   });
 
